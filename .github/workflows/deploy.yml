@@ -11,7 +11,7 @@ on:
 
 env:
   ACR_LOGIN_SERVER: ${{ secrets.ACR_LOGIN_SERVER }}
-  RESOURCE_GROUP: bookinginsights-rg
+  RESOURCE_GROUP: bookinginsights
   BACKEND_APP_NAME: bookinginsights
   FRONTEND_APP_NAME: bookinginsights-frontend
 
