@@ -1,4 +1,5 @@
-
+"""Pulls numbers from AnalyticsService, formats a report, sends it via
+EmailSender — doesn't know or care how either of those work internally."""
 import logging
 from datetime import date
 from typing import List, Tuple
@@ -100,7 +101,7 @@ class DailySummaryService:
 
     def send_daily_summary(self) -> None:
         if not self._recipients:
-            logger.warning("No recipients configured — skipping daily summary email")
+            logger.warning("No recipients configured \u2014 skipping daily summary email")
             return
 
         subject, text_body, html_body = self.build_report()

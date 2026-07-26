@@ -1,5 +1,5 @@
 """Depends only on BookingRepository, same as BookingUploadService. Thin
-pass-through today;"""
+pass-through today; the seam for caching/permissions later if needed."""
 import logging
 from typing import Dict, List
 

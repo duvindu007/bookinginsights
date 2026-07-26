@@ -1,3 +1,9 @@
+"""
+Schedules DailySummaryService.send_daily_summary() to run once a day.
+Reads all config from the environment; if SMTP host or recipients aren't
+configured, scheduling is skipped with a warning rather than failing
+startup — the rest of the API works fine without email configured.
+"""
 import logging
 import os
 from typing import List, Optional
@@ -40,7 +46,7 @@ def run_daily_summary_job() -> None:
     email_sender = build_email_sender()
     recipients = _get_recipients()
     if email_sender is None or not recipients:
-        logger.warning("Daily summary email skipped — SMTP_HOST and/or SUMMARY_EMAIL_RECIPIENTS not configured")
+        logger.warning("Daily summary email skipped \u2014 SMTP_HOST and/or SUMMARY_EMAIL_RECIPIENTS not configured")
         return
 
     db = SessionLocal()
@@ -62,7 +68,7 @@ def start_scheduler() -> None:
 
     if build_email_sender() is None or not _get_recipients():
         logger.warning(
-            "Daily summary email is not configured (need SMTP_HOST and SUMMARY_EMAIL_RECIPIENTS) — scheduler not started."
+            "Daily summary email is not configured (need SMTP_HOST and SUMMARY_EMAIL_RECIPIENTS) \u2014 scheduler not started."
         )
         return
 

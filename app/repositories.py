@@ -1,3 +1,7 @@
+"""BookingRepository's interface hasn't changed even though the schema is
+now normalized (Agent/Country/TourType/Status as separate tables) —
+callers still pass/get plain strings; FK resolution is an implementation
+detail of SqlAlchemyBookingRepository."""
 import logging
 import math
 from abc import ABC, abstractmethod
@@ -14,7 +18,12 @@ logger = logging.getLogger(__name__)
 
 
 def _safe_float(value, fallback: float = 0.0) -> float:
-  
+    """
+    Defense in depth: parse_amount() now rejects NaN/Infinity at upload
+    time, so this shouldn't trigger on new data — but guards against any
+    legacy/bad row (or a future bug) turning into an unserializable JSON
+    response instead of a clean, if approximate, number.
+    """
     if value is None or not math.isfinite(value):
         if value is not None:
             logger.warning("Non-finite value (%s) encountered in aggregate; using %s", value, fallback)
@@ -29,7 +38,8 @@ class BookingRepository(ABC):
 
     @abstractmethod
     def bulk_insert(self, rows: List[Dict]) -> int:
-
+        """Insert rows (booking_no, agent, country, tour_type, booking_date,
+        amount, status — plain values, not FK ids). Returns count inserted."""
         raise NotImplementedError
 
     @abstractmethod

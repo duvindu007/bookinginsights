@@ -6,3 +6,4 @@ venv/
 *.db
 logs/
 upload_logs/
+bookinginsights.code-workspace
