@@ -1,0 +1,77 @@
+name: Build and deploy to Azure
+
+# Runs on every push to main — builds both images, pushes them to ACR
+# tagged with the commit SHA (so every deploy is traceable to an exact
+# commit, and rolling back means pointing at a previous SHA's tag), then
+# updates both Container Apps to run the new images.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:  # lets you trigger a run manually from the Actions tab too
+
+env:
+  ACR_LOGIN_SERVER: ${{ secrets.ACR_LOGIN_SERVER }}
+  RESOURCE_GROUP: bookinginsights
+  BACKEND_APP_NAME: bookinginsights
+  FRONTEND_APP_NAME: bookinginsights-frontend
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Log in to Azure Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ env.ACR_LOGIN_SERVER }}/bookinginsights:${{ github.sha }}
+            ${{ env.ACR_LOGIN_SERVER }}/bookinginsights:latest
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ACR_LOGIN_SERVER }}/bookinginsights-frontend:${{ github.sha }}
+            ${{ env.ACR_LOGIN_SERVER }}/bookinginsights-frontend:latest
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy backend
+        uses: azure/CLI@v2
+        with:
+          inlineScript: |
+            az containerapp update \
+              --name ${{ env.BACKEND_APP_NAME }} \
+              --resource-group ${{ env.RESOURCE_GROUP }} \
+              --image ${{ env.ACR_LOGIN_SERVER }}/bookinginsights:${{ github.sha }}
+
+      - name: Deploy frontend
+        uses: azure/CLI@v2
+        with:
+          inlineScript: |
+            az containerapp update \
+              --name ${{ env.FRONTEND_APP_NAME }} \
+              --resource-group ${{ env.RESOURCE_GROUP }} \
+              --image ${{ env.ACR_LOGIN_SERVER }}/bookinginsights-frontend:${{ github.sha }}
+
+      - name: Log out of Azure
+        run: az logout
+        if: always()
