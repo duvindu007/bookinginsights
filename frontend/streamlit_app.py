@@ -69,8 +69,9 @@ if "username" not in st.session_state:
     st.session_state.username = None
 
 
-
-# Exceptions
+# =============================================================================
+# Exception hierarchy
+# =============================================================================
 
 class ApiError(Exception):
     """Base for anything that can go wrong talking to the API. `.message`
@@ -89,7 +90,9 @@ class AuthExpiredError(ApiError):
     and bounce back to the login gate, not just display a message."""
 
 
+# =============================================================================
 # The only two functions that call `requests` directly
+# =============================================================================
 
 def auth_headers():
     return {"Authorization": f"Bearer {st.session_state.token}"} if st.session_state.token else {}
@@ -174,7 +177,9 @@ def download_file(path: str) -> bytes:
     return resp.content
 
 
+# =============================================================================
 # The global exception handler
+# =============================================================================
 
 def handle_api_errors(func):
     """
@@ -199,9 +204,11 @@ def handle_api_errors(func):
     return wrapper
 
 
+# =============================================================================
 # Actions — each one is a plain function that calls api_request()/
 # download_file() and lets errors propagate; @handle_api_errors is the only
 # error handling any of them need.
+# =============================================================================
 
 @handle_api_errors
 def do_login(identifier: str, password: str):
@@ -218,7 +225,6 @@ def do_login(identifier: str, password: str):
 @handle_api_errors
 def do_signup(username: str, email: str, password: str) -> bool:
     api_request("POST", "/auth/signup", json={"username": username, "email": email, "password": password})
-    st.success("Account created \u2014 you can log in now.")
     return True
 
 
@@ -248,6 +254,14 @@ def load_analytics():
         "by_agent": api_request("GET", "/analytics/bookings-by-agent")["bookings_by_agent"],
         "trend": api_request("GET", "/analytics/monthly-revenue-trend")["monthly_revenue_trend"],
     }
+
+
+@handle_api_errors
+def do_send_summary_email():
+    # Backend returns 503 (not 500) if SMTP isn't configured — that shows
+    # up here as a normal ApiError with a clear message, not a crash.
+    api_request("POST", "/analytics/summary-email/send")
+    return True
 
 
 # Palette matching the rest of the app (see .streamlit/config.toml).
@@ -335,12 +349,22 @@ def build_pdf_report(cache: dict) -> bytes:
     return buffer.getvalue()
 
 
+# =============================================================================
 # UI
+# =============================================================================
 
 def show_login_gate():
     """Blocks the rest of the app until the user is signed in."""
     st.markdown('<div class="eyebrow">Booking Manifest \u00b7 Upload Desk</div>', unsafe_allow_html=True)
     st.title("Sign in to continue.")
+
+    # Shown once, after the rerun signup triggers below — st.success() called
+    # right before st.rerun() would never actually be seen, since the rerun
+    # discards that render immediately. Carrying the message through
+    # session_state and popping it here means it survives to the next render.
+    flash = st.session_state.pop("login_gate_flash", None)
+    if flash:
+        st.success(flash)
 
     login_tab, signup_tab = st.tabs(["Log in", "Sign up"])
 
@@ -372,6 +396,7 @@ def show_login_gate():
             signed_up = st.form_submit_button("Sign up", type="primary")
         if signed_up:
             if do_signup(new_username, new_email, new_password):
+                st.session_state.login_gate_flash = "Account created \u2014 you can log in now."
                 st.session_state.login_prefill_value = new_username
                 st.session_state.login_prefill_nonce += 1
                 st.rerun()
@@ -486,12 +511,20 @@ with tab_analytics:
             st.session_state._analytics_pdf_bytes = build_pdf_report(cache)
             st.session_state._analytics_pdf_cache_id = id(cache)
 
-        st.download_button(
-            "\U0001F4C4 Download PDF report",
-            data=st.session_state._analytics_pdf_bytes,
-            file_name=f"booking_analytics_{datetime.now().strftime('%Y%m%d')}.pdf",
-            mime="application/pdf",
-        )
+        col_pdf, col_email = st.columns(2)
+        with col_pdf:
+            st.download_button(
+                "\U0001F4C4 Download PDF report",
+                data=st.session_state._analytics_pdf_bytes,
+                file_name=f"booking_analytics_{datetime.now().strftime('%Y%m%d')}.pdf",
+                mime="application/pdf",
+                width="stretch",
+            )
+        with col_email:
+            if st.button("\U0001F4E7 Send summary email now", width="stretch"):
+                with st.spinner("Sending\u2026"):
+                    if do_send_summary_email():
+                        st.success("Summary email sent.")
 
         c1, c2, c3 = st.columns(3)
         c1.metric("Total bookings", f"{s['total_bookings']:,}")
